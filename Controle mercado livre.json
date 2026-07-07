@@ -1,0 +1,1223 @@
+{
+  "name": "Controle mercado livre",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "=https://api.mercadolibre.com/orders/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "seller",
+              "value": "000000000"
+            },
+            {
+              "name": "order.date_created.from",
+              "value": "={{ $json.data_inicio }}"
+            },
+            {
+              "name": "order.date_created.to",
+              "value": "={{ $json.data_fim }}"
+            },
+            {
+              "name": "sort",
+              "value": "date_desc"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -752,
+        -1680
+      ],
+      "id": "d47ec48d-3839-477e-9cba-54ca9d709bb0",
+      "name": "Busca vendas no mercado livre",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "REDACTED_OAUTH2_ID",
+          "name": "Unnamed credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const vendas = $('Organizar Vendas ML').all();\nconst produtos = $('Carregar Produtos').all();\n\nfunction arredondar(valor) {\n  return Math.round((Number(valor) + Number.EPSILON) * 100) / 100;\n}\n\nfunction normalizarTexto(texto) {\n  return String(texto || \"\")\n    .normalize(\"NFD\")\n    .replace(/[\\u0300-\\u036f]/g, \"\")\n    .toLowerCase()\n    .trim()\n    .replace(/\\s+/g, \" \");\n}\n\nconst mapaProdutos = {};\n\nfor (const item of produtos) {\n  const produto = item.json;\n\n  const nomeProduto = normalizarTexto(produto.produto);\n\n  if (nomeProduto) {\n    mapaProdutos[nomeProduto] = {\n      custo_produto: Number(produto.custo_produto || 0),\n      estoque_atual: produto.estoque_atual || \"\",\n      estoque_minimo: produto.estoque_minimo || \"\",\n      fornecedor: produto.fornecedor || \"\",\n      categoria: produto.categoria || \"\"\n    };\n  }\n}\n\nreturn vendas.map((vendaItem) => {\n  const venda = vendaItem.json;\n\n  const nomeVenda = normalizarTexto(venda.produto);\n  const produtoCadastrado = mapaProdutos[nomeVenda];\n\n  const precoVenda = Number(venda.preco_venda_bruto || 0);\n  const quantidade = Number(venda.quantidade || 1);\n\n  const encontrouProduto = !!produtoCadastrado;\n\n  const custoUnitario = encontrouProduto\n    ? Number(produtoCadastrado.custo_produto || 0)\n    : 0;\n\n  const custoProduto = arredondar(custoUnitario * quantidade);\n\n  const tarifaMl = Number(venda.tarifa_ml || 0);\n  const custoFixo = Number(venda.custo_fixo || 0);\n  const frete = Number(venda.frete || 0);\n\n  const totalTaxas = arredondar(tarifaMl + custoFixo + frete);\n  const valorLiquido = arredondar(precoVenda - totalTaxas);\n  const lucroLiquido = arredondar(valorLiquido - custoProduto);\n  const margemPercentual = precoVenda > 0 ? arredondar(lucroLiquido / precoVenda) : 0;\n\n  let statusLucro = \"Lucro bom\";\n  let observacao = venda.observacao || \"Venda importada do Mercado Livre\";\n\n  if (!encontrouProduto) {\n    statusLucro = \"Custo não cadastrado\";\n    observacao = \"Produto não encontrado na aba PRODUTOS. Confira o nome do produto.\";\n  } else if (lucroLiquido < 0) {\n    statusLucro = \"Prejuízo\";\n  } else if (margemPercentual < 0.1) {\n    statusLucro = \"Margem baixa\";\n  }\n\n  return {\n    json: {\n      ...venda,\n      custo_produto: custoProduto,\n      custo_unitario: custoUnitario,\n      total_taxas: totalTaxas,\n      valor_liquido: valorLiquido,\n      lucro_liquido: lucroLiquido,\n      margem_percentual: margemPercentual,\n      status_lucro: statusLucro,\n      observacao\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        -1168
+      ],
+      "id": "00ab8f0c-148a-4327-a377-782ec4408b1f",
+      "name": "calcaula o lucro"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REDACTED_DOC_ID",
+          "mode": "list",
+          "cachedResultName": "Planilha de controle",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1079762760,
+          "mode": "list",
+          "cachedResultName": "VENDAS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit#gid=REDACTED_GID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "codigo_venda": "={{ $json.codigo_venda }}",
+            "data_venda": "={{ $json.data_venda }}",
+            "status_venda": "={{ $json.status_venda }}",
+            "produto": "={{ $json.produto }}",
+            "preco_venda_bruto": "={{ $json.preco_venda_bruto }}",
+            "custo_produto": "={{ $json.custo_produto }}",
+            "tarifa_ml": "={{ $json.tarifa_ml }}",
+            "custo_fixo": "={{ $json.custo_fixo }}",
+            "frete": "={{ $json.frete }}",
+            "valor_liquido": "={{ $json.valor_liquido }}",
+            "margem_percentual": "={{ $json.margem_percentual }}",
+            "lucro_liquido": "={{ $json.lucro_liquido }}",
+            "status_lucro": "={{ $json.status_lucro }}",
+            "total_taxas": "={{ $json.total_taxas }}",
+            "data_entrega": "={{ $json.data_entrega }}",
+            "data_liberacao_dinheiro": "={{ $json.data_liberacao_dinheiro }}",
+            "nf_emitida": "={{ $json.nf_emitida }}",
+            "link_nf": "={{ $json.link_nf }}",
+            "observacao": "={{ $json.observacao }}",
+            "ultima_atualizacao": "={{ $json.ultima_atualizacao }}",
+            "quantidade": "={{ $json.quantidade }}",
+            "id_anuncio": "={{ $json.id_anuncio }}"
+          },
+          "matchingColumns": [
+            "codigo_venda"
+          ],
+          "schema": [
+            {
+              "id": "codigo_venda",
+              "displayName": "codigo_venda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "id_anuncio",
+              "displayName": "id_anuncio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "data_venda",
+              "displayName": "data_venda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_venda",
+              "displayName": "status_venda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "produto",
+              "displayName": "produto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantidade",
+              "displayName": "quantidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preco_venda_bruto",
+              "displayName": "preco_venda_bruto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "custo_produto",
+              "displayName": "custo_produto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tarifa_ml",
+              "displayName": "tarifa_ml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "custo_fixo",
+              "displayName": "custo_fixo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "frete",
+              "displayName": "frete",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor_liquido",
+              "displayName": "valor_liquido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lucro_liquido",
+              "displayName": "lucro_liquido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "margem_percentual",
+              "displayName": "margem_percentual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_lucro",
+              "displayName": "status_lucro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_taxas",
+              "displayName": "total_taxas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "data_entrega",
+              "displayName": "data_entrega",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "data_liberacao_dinheiro",
+              "displayName": "data_liberacao_dinheiro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nf_emitida",
+              "displayName": "nf_emitida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "link_nf",
+              "displayName": "link_nf",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "observacao",
+              "displayName": "observacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ultima_atualizacao",
+              "displayName": "ultima_atualizacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estoque_baixado",
+              "displayName": "estoque_baixado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -976,
+        -1168
+      ],
+      "id": "d73df37e-08b0-4bde-91d4-793b1290ad8f",
+      "name": "Salvar ou Atualizar Venda",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED_GSHEETS_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $json;\n\nconst vendas = (response.results || []).filter(venda => venda.status === \"paid\");\n\nfunction formatarData(dataISO) {\n  if (!dataISO) return \"\";\n\n  const data = new Date(dataISO);\n\n  const dia = String(data.getDate()).padStart(2, \"0\");\n  const mes = String(data.getMonth() + 1).padStart(2, \"0\");\n  const ano = data.getFullYear();\n\n  const hora = String(data.getHours()).padStart(2, \"0\");\n  const minuto = String(data.getMinutes()).padStart(2, \"0\");\n\n  return `${dia}/${mes}/${ano} ${hora}:${minuto}`;\n}\n\nfunction arredondar(valor) {\n  return Math.round((Number(valor) + Number.EPSILON) * 100) / 100;\n}\n\nreturn vendas.map((venda) => {\n  const item = venda.order_items?.[0] || {};\n  const produto = item.item || {};\n\n  const precoVendaBruto = Number(venda.total_amount || 0);\n  const tarifaMl = Number(item.sale_fee || 0);\n\n  return {\n    json: {\n      codigo_venda: String(venda.id || \"\"),\n      id_anuncio: String(produto.id || \"\"),\n      data_venda: formatarData(venda.date_created),\n      status_venda: venda.status || \"\",\n      produto: produto.title || \"\",\n      quantidade: item.quantity || 1,\n      preco_venda_bruto: arredondar(precoVendaBruto),\n\n      custo_produto: 0,\n      tarifa_ml: arredondar(tarifaMl),\n      custo_fixo: 0,\n      frete: 0,\n\n      data_entrega: \"\",\n      data_liberacao_dinheiro: \"\",\n      nf_emitida: \"Não emitida\",\n      link_nf: \"\",\n      observacao: \"Venda importada do Mercado Livre\",\n      ultima_atualizacao: formatarData(new Date().toISOString())\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        -1680
+      ],
+      "id": "457e968c-aa1b-492f-a59a-d04f17effdc4",
+      "name": "Organizar Vendas ML"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1200,
+        -1680
+      ],
+      "id": "5cb96311-8ab3-433b-88e5-b2d78d076689",
+      "name": "Atualizar Vendas Ml"
+    },
+    {
+      "parameters": {
+        "jsCode": "const agora = new Date();\n\nconst ano = agora.getFullYear();\nconst mes = agora.getMonth();\n\nconst inicioMes = new Date(ano, mes, 1, 0, 0, 0);\nconst fimAgora = agora;\n\nfunction toISOComTimezoneBR(data) {\n  const pad = (n) => String(n).padStart(2, \"0\");\n\n  const ano = data.getFullYear();\n  const mes = pad(data.getMonth() + 1);\n  const dia = pad(data.getDate());\n  const hora = pad(data.getHours());\n  const minuto = pad(data.getMinutes());\n  const segundo = pad(data.getSeconds());\n\n  return `${ano}-${mes}-${dia}T${hora}:${minuto}:${segundo}.000-03:00`;\n}\n\nreturn [\n  {\n    json: {\n      data_inicio: toISOComTimezoneBR(inicioMes),\n      data_fim: toISOComTimezoneBR(fimAgora)\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -976,
+        -1680
+      ],
+      "id": "5350db37-41f6-4daf-bb04-3cdcd0627021",
+      "name": "Definir Período do Mês"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REDACTED_DOC_ID",
+          "mode": "list",
+          "cachedResultName": "Planilha de controle",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 701346973,
+          "mode": "list",
+          "cachedResultName": "PRODUTOS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit#gid=REDACTED_GID"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -304,
+        -1680
+      ],
+      "id": "ea6a02db-7d02-4a75-b54d-55ed5827b464",
+      "name": "Carregar Produtos",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED_GSHEETS_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3426daa0-d37b-4dca-888f-0980b4623e97",
+              "leftValue": "={{ String($json.estoque_baixado || '').trim().toLowerCase() }}",
+              "rightValue": "sim",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -80,
+        -960
+      ],
+      "id": "24757a94-8348-4764-83c0-86f595fb6366",
+      "name": "Verificar Estoque Baixado"
+    },
+    {
+      "parameters": {
+        "jsCode": "const itens = $input.all();\nconst grupos = {};\n\nfor (const entrada of itens) {\n  const venda = entrada.json;\n\n  if (!venda.produto_encontrado) {\n    continue; // produto não cadastrado, não há o que baixar aqui\n  }\n\n  const idAnuncio = venda.id_anuncio;\n  const quantidade = Number(venda.quantidade || 0);\n\n  if (!grupos[idAnuncio]) {\n    grupos[idAnuncio] = {\n      id_anuncio: idAnuncio,\n      estoque_atual: Number(venda.estoque_atual),\n      quantidade_total: 0,\n      codigos_venda: []\n    };\n  }\n\n  grupos[idAnuncio].quantidade_total += quantidade;\n  grupos[idAnuncio].codigos_venda.push(String(venda.codigo_venda));\n}\n\nconst resultado = [];\n\nfor (const idAnuncio in grupos) {\n  const grupo = grupos[idAnuncio];\n\n  if (isNaN(grupo.estoque_atual)) {\n    resultado.push({\n      json: {\n        ...grupo,\n        erro_calculo: true,\n        motivo_erro: `estoque_atual inválido para ${idAnuncio}`,\n        novo_estoque: null\n      }\n    });\n    continue;\n  }\n\n  const novoEstoque = Math.max(0, grupo.estoque_atual - grupo.quantidade_total);\n\n  resultado.push({\n    json: {\n      ...grupo,\n      novo_estoque: novoEstoque,\n      erro_calculo: false\n    }\n  });\n}\n\nreturn resultado;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        -1120
+      ],
+      "id": "ef0eb67b-6a44-4335-9748-8c071617999d",
+      "name": "Calcular Novo Estoque"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "REDACTED_DOC_ID",
+          "mode": "list",
+          "cachedResultName": "Planilha de controle",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 701346973,
+          "mode": "list",
+          "cachedResultName": "PRODUTOS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit#gid=REDACTED_GID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id_anuncio": "={{ $json.id_anuncio }}",
+            "estoque_atual": "= {{ $json.novo_estoque }}"
+          },
+          "matchingColumns": [
+            "id_anuncio"
+          ],
+          "schema": [
+            {
+              "id": "produto",
+              "displayName": "produto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id_anuncio",
+              "displayName": "id_anuncio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sku_ml",
+              "displayName": "sku_ml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "custo_produto",
+              "displayName": "custo_produto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estoque_atual",
+              "displayName": "estoque_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estoque_minimo",
+              "displayName": "estoque_minimo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fornecedor",
+              "displayName": "fornecedor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "categoria",
+              "displayName": "categoria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "observacao",
+              "displayName": "observacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        608,
+        -1120
+      ],
+      "id": "6993550e-0043-4f96-84b7-78f6710fbf4b",
+      "name": "Update row in sheet",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED_GSHEETS_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "REDACTED_DOC_ID",
+          "mode": "list",
+          "cachedResultName": "Planilha de controle",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1079762760,
+          "mode": "list",
+          "cachedResultName": "VENDAS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/REDACTED_DOC_ID/edit#gid=REDACTED_GID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "codigo_venda": "={{ $json.codigos_venda }}",
+            "estoque_baixado": "sim"
+          },
+          "matchingColumns": [
+            "codigo_venda"
+          ],
+          "schema": [
+            {
+              "id": "codigo_venda",
+              "displayName": "codigo_venda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "id_anuncio",
+              "displayName": "id_anuncio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "data_venda",
+              "displayName": "data_venda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_venda",
+              "displayName": "status_venda",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "produto",
+              "displayName": "produto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "quantidade",
+              "displayName": "quantidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preco_venda_bruto",
+              "displayName": "preco_venda_bruto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "custo_produto",
+              "displayName": "custo_produto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tarifa_ml",
+              "displayName": "tarifa_ml",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "custo_fixo",
+              "displayName": "custo_fixo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "frete",
+              "displayName": "frete",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor_liquido",
+              "displayName": "valor_liquido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lucro_liquido",
+              "displayName": "lucro_liquido",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "margem_percentual",
+              "displayName": "margem_percentual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_lucro",
+              "displayName": "status_lucro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_taxas",
+              "displayName": "total_taxas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "data_entrega",
+              "displayName": "data_entrega",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "data_liberacao_dinheiro",
+              "displayName": "data_liberacao_dinheiro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nf_emitida",
+              "displayName": "nf_emitida",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "link_nf",
+              "displayName": "link_nf",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "observacao",
+              "displayName": "observacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ultima_atualizacao",
+              "displayName": "ultima_atualizacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estoque_baixado",
+              "displayName": "estoque_baixado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1312,
+        -1120
+      ],
+      "id": "217efe95-fcb1-423b-98c6-dff3429769db",
+      "name": "Marcar Estoque Baixado",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED_GSHEETS_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1000,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -752,
+        -1168
+      ],
+      "id": "89929f43-91b2-42ae-be5d-e81e9e15dd54",
+      "name": "Processar Estoque em Lotes"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1488,
+        -848
+      ],
+      "id": "b5b63e2d-bf67-4d84-99a2-db59b6e0984c",
+      "name": "Aguardar Limite Google",
+      "webhookId": "REDACTED_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "const mapaProdutos = {};\n\nfor (const item of $input.all()) {\n  const produto = item.json;\n  mapaProdutos[produto.id_anuncio] = {\n    estoque_atual: produto.estoque_atual,\n    estoque_minimo: produto.estoque_minimo,\n    linha: item.json._rowNumber || null, // número da linha na planilha, se o nó trouxer essa info\n    ...produto // mantém os outros campos também, por garantia\n  };\n}\n\nreturn [{ json: { mapaProdutos } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        -1680
+      ],
+      "id": "0d7576a2-7ff9-4172-99aa-96143016dbd4",
+      "name": "Mapear Produtos"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const venda = $input.item.json;\nconst mapaProdutos = $('Mapear Produtos').first().json.mapaProdutos;\n\nconst produto = mapaProdutos[venda.id_anuncio];\n\nif (!produto) {\n  return {\n    json: {\n      ...venda,\n      produto_encontrado: false\n    }\n  };\n}\n\nreturn {\n  json: {\n    ...venda,\n    produto_encontrado: true,\n    row_number: produto.row_number,\n    estoque_atual: produto.estoque_atual,\n    estoque_minimo: produto.estoque_minimo,\n    nome_produto: produto.produto\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        -1120
+      ],
+      "id": "9a9db503-4f85-4657-a9e0-760fae80291e",
+      "name": "Buscar Produto para Baixa"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = { ...$json };\ndelete item.row_number;\nreturn [{ json: item }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        -1120
+      ],
+      "id": "58447c75-f59f-4d72-9bcc-cd988fb4a3fd",
+      "name": "Limpar Row Number"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "codigos_venda",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -1120
+      ],
+      "id": "ee8af00a-530f-4cc4-8da1-115ff71fd794",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "content": "## COLETA E ORGANIZAÇÃO DAS VENDAS\n\nBusca automaticamente as vendas pagas no Mercado Livre no período definido, organiza os dados dos pedidos e prepara os itens para processamento em loop",
+        "height": 416,
+        "width": 1424
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1280,
+        -1856
+      ],
+      "id": "79a66b98-89ee-4ce0-ae36-3f25b78bc143",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## CRUZAMENTO E CÁLCULO DE LUCRO\n\nCada item é identificado pelo ID do anúncio e cruzado com a aba PRODUTOS da planilha. Aqui são calculados: custo unitário, valor líquido, lucro, margem e status.",
+        "height": 432,
+        "width": 848,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1264,
+        -1392
+      ],
+      "id": "0d9c632d-718f-4f55-86f9-23a3af5f500b",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## ATUALIZAÇÃO DE ESTOQUE\n\nVerifica se a venda já teve baixa de estoque, atualiza as unidades na planilha e marca o registro como baixado  evitando duplicações.",
+        "height": 752,
+        "width": 1808,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -144,
+        -1360
+      ],
+      "id": "dac68c66-6408-4f80-8520-ac22cbb2488e",
+      "name": "Sticky Note3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Busca vendas no mercado livre": {
+      "main": [
+        [
+          {
+            "node": "Organizar Vendas ML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "calcaula o lucro": {
+      "main": [
+        [
+          {
+            "node": "Salvar ou Atualizar Venda",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Organizar Vendas ML": {
+      "main": [
+        [
+          {
+            "node": "Carregar Produtos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Vendas Ml": {
+      "main": [
+        [
+          {
+            "node": "Definir Período do Mês",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir Período do Mês": {
+      "main": [
+        [
+          {
+            "node": "Busca vendas no mercado livre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carregar Produtos": {
+      "main": [
+        [
+          {
+            "node": "Mapear Produtos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar ou Atualizar Venda": {
+      "main": [
+        [
+          {
+            "node": "Processar Estoque em Lotes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Estoque Baixado": {
+      "main": [
+        [
+          {
+            "node": "Buscar Produto para Baixa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar Limite Google",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Novo Estoque": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Limpar Row Number",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar Estoque em Lotes": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Verificar Estoque Baixado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Estoque Baixado": {
+      "main": [
+        [
+          {
+            "node": "Aguardar Limite Google",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar Limite Google": {
+      "main": [
+        [
+          {
+            "node": "Processar Estoque em Lotes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mapear Produtos": {
+      "main": [
+        [
+          {
+            "node": "calcaula o lucro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Produto para Baixa": {
+      "main": [
+        [
+          {
+            "node": "Calcular Novo Estoque",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpar Row Number": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Marcar Estoque Baixado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0ad58685-d2ca-40e9-ac3f-543725af80a0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "REDACTED_INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "179r7lgShSYHfzr3",
+  "tags": []
+}
